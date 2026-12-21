@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://jcs3-dashboard.james-c-simpson-iii.workers.dev; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=IBM+Plex+Mono:wght@400;500&family=Lora:wght@400;600&display=swap">
+<style>
+:root{--petrol:#2B5266;--cream:#F2ECDD;--ox:#6E1F2A;--ink:#1A1A1A;--mute:#5b5a52;--line:#d3cab4;--card:#fbf8f0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.5 Lora,Georgia,serif;overflow-wrap:anywhere}
+main{max-width:880px;margin:0 auto;padding:28px 18px 64px}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.2;margin:0}
+h1{font-size:30px;color:var(--petrol)}
+h2{font-size:21px;margin:34px 0 10px}
+h3{font-size:18px}
+.mono,button,label,dt{font-family:"IBM Plex Mono",ui-monospace,monospace}
+.mono{font-size:13px;color:var(--mute)}
+button{font-size:15px;min-height:44px;padding:0 16px;border:1px solid var(--petrol);border-radius:4px;background:var(--petrol);color:#fff;cursor:pointer}
+button.quiet{background:none;color:var(--petrol);white-space:nowrap}
+button:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:3px solid var(--ox);outline-offset:2px}
+#gate{max-width:380px;margin:12vh auto 0}
+#gate p{margin:8px 0 20px}
+label{display:block;font-size:14px;margin:0 0 14px}
+input{display:block;width:100%;margin-top:6px;height:46px;padding:0 12px;font:16px "IBM Plex Mono",monospace;border:1px solid var(--petrol);border-radius:4px;background:#fff;color:var(--ink)}
+#msg{color:var(--ox);min-height:24px;margin:12px 0 0}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+#tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-top:22px}
+#tiles button{height:auto;padding:10px 12px;text-align:left;background:var(--card);color:var(--ink);border-color:var(--line);font-size:13px}
+#tiles b{display:block;font:600 28px/1.1 Fraunces,Georgia,serif;color:var(--petrol)}
+#tiles .warn b{color:var(--ox)}
+#tiles button[aria-pressed=true]{border-color:var(--petrol);box-shadow:inset 0 0 0 1px var(--petrol)}
+#decide{padding-left:20px;margin:0}
+#decide li{margin:0 0 8px}
+article{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px 16px;margin:0 0 10px}
+article .mono{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 8px}
+.late{color:var(--ox);font-weight:500}
+dl{margin:0}
+dt{font-size:12px;color:var(--mute);margin-top:8px}
+dd{margin:0}
+summary{cursor:pointer;padding:10px 0 4px;color:var(--petrol);font:14px "IBM Plex Mono",monospace}
+a{color:var(--petrol)}
+</style>
+</head>
+<body>
+<main>
+  <section id="gate" hidden>
+    <h1 id="gateTitle">Dashboard</h1>
+    <p id="gateText">Enter your password.</p>
+    <form id="form">
+      <input type="text" name="username" value="james" autocomplete="username" hidden>
+      <label>Password<input id="pw" type="password" required></label>
+      <label id="againRow" hidden>Password again<input id="pw2" type="password" autocomplete="new-password"></label>
+      <button id="go">Sign in</button>
+    </form>
+    <p id="msg" role="alert"></p>
+  </section>
+  <section id="app" hidden>
+    <header>
+      <div><h1>Initiative tracker</h1><div class="mono" id="asof"></div></div>
+      <button class="quiet" id="out">Sign out</button>
+    </header>
+    <div id="tiles"></div>
+    <div id="decideBox"><h2>Decisions needed</h2><ul id="decide"></ul></div>
+    <div id="list" aria-live="polite"></div>
+    <p><a id="sheet" target="_blank" rel="noopener">Edit in Google Sheets</a></p>
+  </section>
+</main>
+<script>
+const API = "https://jcs3-dashboard.james-c-simpson-iii.workers.dev", KEY = "jcs3-dashboard";
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+let mem = "", data, filter = "All", salt;
+const setup = new URLSearchParams(location.hash.slice(1)).get("setup");
+const load = () => { try { return localStorage.getItem(KEY) || mem; } catch { return mem; } };
+const save = (t) => { mem = t; try { t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY); } catch {} };
+
+async function api(path, body, method = body ? "POST" : "GET") {
+  const headers = {};
+  if (body) headers["Content-Type"] = "application/json";
+  if (load()) headers.Authorization = "Bearer " + load();
+  const r = await fetch(API + path, { method, headers, body: body && JSON.stringify(body) });
+  return { status: r.status, body: await r.json() };
+}
+async function derive(pw) {
+  const enc = new TextEncoder();
+  const k = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 600000 }, k, 256);
+  return [...new Uint8Array(bits)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+function gate(message = "") {
+  $("app").hidden = true; $("gate").hidden = false; $("msg").textContent = message;
+  $("pw").autocomplete = setup ? "new-password" : "current-password";
+  if (setup) {
+    $("gateTitle").textContent = "Set your password";
+    $("gateText").textContent = "At least 12 characters. This link works once.";
+    $("againRow").hidden = false; $("pw2").required = true; $("go").textContent = "Set password";
+  }
+}
+const days = (d) => { const [y, m, n] = d.split("-").map(Number), t = new Date(); return Math.round((Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) - Date.UTC(y, m - 1, n)) / 864e5); };
+const idle = (r) => days(r.touched) >= 30;
+const tests = { All: () => true, Live: (r) => r.state === "Live", Blocked: (r) => r.state === "Blocked", Stalled: (r) => r.state === "Stalled", Idea: (r) => r.state === "Idea", "Idle 30+ days": idle, "Marked kill": (r) => r.keep === "Kill" };
+
+function render() {
+  $("gate").hidden = true; $("app").hidden = false;
+  $("asof").textContent = "Copied from the sheet " + data.synced;
+  $("sheet").href = data.sheet;
+  $("tiles").replaceChildren(...Object.entries(tests).map(([name, test]) => {
+    const b = el("button", null, /Idle|kill|Blocked/.test(name) ? "warn" : "");
+    b.append(el("b", data.rows.filter(test).length), name);
+    b.setAttribute("aria-pressed", String(name === filter));
+    b.onclick = () => { filter = name; render(); [...$("tiles").children].find((x) => x.getAttribute("aria-pressed") === "true").focus(); };
+    return b;
+  }));
+  $("decideBox").hidden = filter !== "All" || !data.decisions.length;
+  $("decide").replaceChildren(...data.decisions.map((d) => el("li", d)));
+  const rows = data.rows.filter(tests[filter]), out = [];
+  for (const domain of new Set(rows.map((r) => r.domain))) {
+    out.push(el("h2", domain));
+    for (const r of rows.filter((x) => x.domain === domain)) {
+      const a = el("article"), meta = el("div", null, "mono"), n = days(r.touched), dl = el("dl");
+      meta.append(el("span", "#" + r.id), el("span", r.state), el("span", n < 1 ? "touched today" : n === 1 ? "touched yesterday" : "touched " + n + " days ago", idle(r) ? "late" : ""));
+      if (r.keep === "Kill") meta.append(el("span", "Kill", "late"));
+      dl.append(el("dt", "Next action"), el("dd", r.next));
+      if (r.blocker) dl.append(el("dt", "Blocker"), el("dd", r.blocker));
+      a.append(el("h3", r.name), meta, dl);
+      if (r.notes) { const d = el("details"); d.append(el("summary", "Notes"), el("div", r.notes)); a.append(d); }
+      out.push(a);
+    }
+  }
+  if (!out.length) out.push(el("p", "Nothing here."));
+  $("list").replaceChildren(...out);
+}
+async function open() {
+  const r = await api("/data");
+  if (r.status !== 200) { save(""); return gate(r.status === 401 ? "" : "The dashboard didn't load. Try again in a minute."); }
+  data = r.body; render();
+}
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const pw = $("pw").value;
+  if (setup && pw.length < 12) return $("msg").textContent = "Use at least 12 characters.";
+  if (setup && pw !== $("pw2").value) return $("msg").textContent = "The two passwords don't match.";
+  $("go").disabled = true; $("msg").textContent = "Checking…";
+  try {
+    if (!salt) salt = (await api("/status")).body.salt;
+    const key = await derive(pw);
+    const r = await api(setup ? "/setup" : "/login", setup ? { key, token: setup } : { key });
+    if (r.status === 200) {
+      save(r.body.token); $("form").reset(); $("msg").textContent = "";
+      if (setup) { history.replaceState(null, "", location.pathname); return location.reload(); }
+      await open();
+    } else $("msg").textContent = { 401: "Wrong password.", 403: "This setup link has been used or has expired.", 429: "Too many tries. Wait 15 minutes." }[r.status] || "Something went wrong. Try again.";
+  } catch { $("msg").textContent = "Can't reach the server. Check your connection."; }
+  finally { $("go").disabled = false; }
+};
+$("out").onclick = async () => { try { await api("/logout", {}); } catch {} save(""); data = null; $("list").replaceChildren(); $("decide").replaceChildren(); gate(); };
+if (setup || !load()) gate(); else open().catch(() => gate("Can't reach the server. Check your connection."));
+</script>
+</body>
+</html>

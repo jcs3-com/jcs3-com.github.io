@@ -34,11 +34,37 @@ header{display:flex;justify-content:space-between;align-items:flex-start;gap:16p
 .panel{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px 16px}
 .panel h2{margin:0 0 8px;font-size:18px}
 .panel ol{list-style:none;margin:0;padding:0}
-.panel li{padding:8px 0;border-top:1px solid var(--line)}
-.panel li:first-child{border-top:0;padding-top:0}
+.panel li{border-top:1px solid var(--line)}
+.panel li:first-child{border-top:0}
 .panel li b{display:block;font-weight:600}
-#dates li{display:grid;grid-template-columns:76px 1fr;gap:10px}
-#dates .mono{color:var(--ink);padding-top:2px}
+.panel li{padding:0}
+.panel ol{margin-top:6px}
+.panel h2{margin:0}
+.fold,.row{display:flex;width:100%;height:auto;border:0;border-radius:3px;background:none;color:var(--ink);text-align:left;padding:0}
+.fold{align-items:center;gap:8px;font:600 18px Fraunces,Georgia,serif}
+.fold span{font:13px "IBM Plex Mono",monospace;color:var(--mute)}
+.fold::after{content:"";margin-left:auto;width:9px;height:9px;border:solid var(--petrol);border-width:0 2px 2px 0;transform:rotate(-135deg);margin-top:5px}
+.fold[aria-expanded=false]::after{transform:rotate(45deg);margin-top:-5px}
+.row{gap:10px;padding:8px 0;font:16px/1.5 Lora,Georgia,serif;align-items:baseline}
+.row .mono{flex:0 0 58px;color:var(--ink)}
+.row>div{flex:1;min-width:0}
+.row[aria-expanded=false]{min-height:34px;padding:5px 0;color:var(--mute);font-size:14px}
+.row[aria-expanded=false] .mono{color:var(--mute)!important;font-weight:400}
+.row[aria-expanded=false] b{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel li:first-child .row{padding-top:4px}
+.top .panel{padding:4px 16px}
+.top ol{margin:0 0 6px}
+.more{width:100%;min-height:40px;padding:0;border:0;background:none;color:var(--petrol);font-size:13px;text-align:left}
+#noteForm{margin-top:14px}
+#noteForm label{margin:0;font-family:Fraunces,Georgia,serif;font-size:18px;font-weight:600}
+textarea{display:block;width:100%;margin:8px 0;padding:10px 12px;font:16px/1.5 Lora,Georgia,serif;border:1px solid var(--petrol);border-radius:4px;background:#fff;color:var(--ink);resize:vertical}
+.send{display:flex;align-items:center;gap:12px}
+#noteMsg{flex:1}
+#notes{list-style:none;margin:0;padding:0}
+#notes li{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+#notes p{margin:0;white-space:pre-wrap}
+#notes .mono{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#notes button{min-height:40px;padding:0 4px;border:0;background:none;color:var(--petrol);font-size:13px}
 .soon{color:var(--ox)!important;font-weight:500}
 #nav{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:var(--cream);padding:12px 0;margin-top:14px}
 #nav button{padding:6px 2px;font-size:12.5px;line-height:1.25;background:var(--card);color:var(--ink);border-color:var(--line)}
@@ -84,9 +110,15 @@ a{color:var(--petrol)}
       <button class="quiet" id="out">Sign out</button>
     </header>
     <div class="top">
-      <div class="panel"><h2>Next dates</h2><ol id="dates"></ol></div>
-      <div class="panel"><h2>Decisions needed</h2><ol id="decide"></ol></div>
+      <div class="panel"><h2><button class="fold" id="datesFold" aria-controls="dates">Next dates<span></span></button></h2><ol id="dates"></ol></div>
+      <div class="panel"><h2><button class="fold" id="decideFold" aria-controls="decide">Decisions needed<span></span></button></h2><ol id="decide"></ol></div>
     </div>
+    <form class="panel" id="noteForm">
+      <label for="note">Note to Claude</label>
+      <textarea id="note" rows="2" maxlength="4000" placeholder="A change, an update or a question"></textarea>
+      <div class="send"><button id="noteSend">Save note</button><span class="mono" id="noteMsg" role="status">Claude reads these when you say "check my notes" in a chat.</span></div>
+      <ul id="notes"></ul>
+    </form>
     <div id="nav" role="group" aria-label="Section"></div>
     <div id="chips" role="group" aria-label="Filter projects"></div>
     <div id="list" aria-live="polite"></div>
@@ -162,18 +194,61 @@ const cards = {
   Resources: (r) => { const a = el("article"), h = el("h3"); h.append(link(r)); a.append(h, el("p", r.about)); return a; },
   Archive: (r) => { const a = el("article"), m = el("div", null, "mono"); m.append(el("span", r.outcome), el("span", short(r.date))); a.append(el("h3", r.name), m, el("p", r.notes)); return a; },
 };
+const closed = () => (data.state && data.state.closed) || [];
+let allDates = false, saving = Promise.resolve();
+function toggle(key) {
+  const on = closed();
+  data.state = { closed: on.includes(key) ? on.filter((k) => k !== key) : [...on, key] };
+  render();
+  saving = saving.then(() => api("/state", data.state)).catch(() => {});
+}
+function fold(id, count) {
+  const b = $(id + "Fold"), shut = closed().includes(id);
+  b.setAttribute("aria-expanded", String(!shut)); b.lastElementChild.textContent = count;
+  b.onclick = () => toggle(id); $(id).hidden = shut;
+}
+function row(key, r, date, text) {
+  const shut = closed().includes(key), li = el("li"), b = el("button", null, "row"), t = el("div");
+  if (date) b.append(el("span", short(date), "mono" + (days(date) >= -7 ? " soon" : "")));
+  t.append(el("b", r.name)); if (!shut) t.append(text);
+  b.append(t); b.type = "button"; b.dataset.key = key; b.setAttribute("aria-expanded", String(!shut));
+  b.onclick = () => { toggle(key); document.querySelector('[data-key="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true }); };
+  li.append(b); return li;
+}
+function showNotes() {
+  $("notes").replaceChildren(...(data.notes || []).map((n) => {
+    const li = el("li"), m = el("div", null, "mono"), b = el("button", "Delete");
+    const when = new Date(n.at * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    m.append(el("span", when + (n.done ? ", done" : ", not read yet")), b);
+    b.type = "button"; b.setAttribute("aria-label", "Delete note from " + when);
+    b.onclick = async () => {
+      b.disabled = true;
+      try { const r = await api("/note-delete", { id: n.id }); if (r.status !== 200) throw 0; data.notes = r.body.notes; showNotes(); }
+      catch { b.disabled = false; $("noteMsg").textContent = "That note wasn't deleted. Try again."; }
+    };
+    li.append(m, el("p", n.text)); if (n.reply) li.append(part("Claude", n.reply));
+    return li;
+  }));
+}
 function render() {
   const sets = { Projects: data.projects || [], Areas: data.areas || [], Resources: data.resources || [], Archive: data.archive || [] };
   const order = [...new Set(sets.Areas.map((r) => r.area))];
   $("gate").hidden = true; $("app").hidden = false;
   $("asof").textContent = "Copied from the sheet " + data.synced;
   $("sheet").href = data.sheet;
-  const next = sets.Projects.filter((r) => r.date && days(r.date) <= 0).sort((a, b) => a.date < b.date ? -1 : 1).slice(0, 7);
-  $("dates").replaceChildren(...next.map((r) => {
-    const li = el("li"), t = el("div"); t.append(el("b", r.name), el("span", r.dateFor));
-    li.append(el("span", short(r.date), "mono" + (days(r.date) >= -7 ? " soon" : "")), t); return li;
-  }));
-  $("decide").replaceChildren(...sets.Projects.filter((r) => r.decision).map((r) => { const li = el("li"); li.append(el("b", r.name), el("span", r.decision)); return li; }));
+  const dated = sets.Projects.filter((r) => r.date && days(r.date) <= 0).sort((a, b) => a.date < b.date ? -1 : 1);
+  const dateKey = (r) => "date:" + r.id + ":" + r.date, askKey = (r) => "ask:" + r.id + ":" + r.decision.slice(0, 40);
+  const next = allDates ? dated : dated.slice(0, 7);
+  $("dates").replaceChildren(...next.map((r) => row(dateKey(r), r, r.date, r.dateFor)));
+  if (dated.length > 7) {
+    const li = el("li"), b = el("button", allDates ? "Show fewer" : "Show " + (dated.length - 7) + " more", "more");
+    b.type = "button"; b.onclick = () => { allDates = !allDates; render(); $("dates").querySelector(".more").focus({ preventScroll: true }); };
+    li.append(b); $("dates").append(li);
+  }
+  const left = (rows, key) => rows.filter((r) => !closed().includes(key(r))).length;
+  const asks = sets.Projects.filter((r) => r.decision);
+  $("decide").replaceChildren(...asks.map((r) => row(askKey(r), r, "", r.decision)));
+  fold("dates", left(dated, dateKey)); fold("decide", left(asks, askKey)); showNotes();
   press($("nav"), Object.entries(sets).map(([k, v]) => [k, k === "Areas" ? order.length : v.length]), view, (v) => { view = v; });
   $("chips").hidden = view !== "Projects";
   press($("chips"), Object.keys(tests).map((k) => [k + " " + sets.Projects.filter(tests[k]).length]), filter + " " + sets.Projects.filter(tests[filter]).length, (v) => { filter = v.replace(/ \d+$/, ""); });
@@ -211,7 +286,25 @@ $("form").onsubmit = async (e) => {
   } catch { $("msg").textContent = "Can't reach the server. Check your connection."; }
   finally { $("go").disabled = false; }
 };
-$("out").onclick = async () => { try { await api("/logout", {}); } catch {} save(""); data = null; $("list").replaceChildren(); $("decide").replaceChildren(); gate(); };
+const DRAFT = KEY + "-draft";
+const draft = (t) => { try { t ? localStorage.setItem(DRAFT, t) : localStorage.removeItem(DRAFT); } catch {} };
+try { $("note").value = localStorage.getItem(DRAFT) || ""; } catch {}
+$("note").oninput = () => draft($("note").value);
+$("noteForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $("note").value.trim();
+  if (!text) return $("note").focus();
+  $("noteSend").disabled = true; $("noteMsg").textContent = "Saving…";
+  try {
+    const r = await api("/note", { text, view });
+    if (r.status === 401) { save(""); return gate("Sign in again. Your note is still here."); }
+    if (r.status !== 200) throw 0;
+    data.notes = r.body.notes; $("note").value = ""; draft(""); showNotes();
+    $("noteMsg").textContent = 'Saved. Say "check my notes" in a chat and Claude will read it.';
+  } catch { $("noteMsg").textContent = "Not saved. Check your connection and try again."; }
+  finally { $("noteSend").disabled = false; }
+};
+$("out").onclick = async () => { try { await api("/logout", {}); } catch {} save(""); draft(""); $("note").value = ""; data = null; for (const id of ["list", "dates", "decide", "notes"]) $(id).replaceChildren(); gate(); };
 if (setup || !load()) gate(); else open().catch(() => gate("Can't reach the server. Check your connection."));
 </script>
 </body>

@@ -13,7 +13,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.5 Lora,Georgia,serif;overflow-wrap:anywhere}
-main{max-width:880px;margin:0 auto;padding:28px 18px 64px}
+main{max-width:1320px;margin:0 auto;padding:28px 18px 64px}
 h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.2;margin:0}
 h1{font-size:30px;color:var(--petrol)}
 h2{font-size:21px;margin:34px 0 10px}
@@ -30,16 +30,34 @@ label{display:block;font-size:14px;margin:0 0 14px}
 input{display:block;width:100%;margin-top:6px;height:46px;padding:0 12px;font:16px "IBM Plex Mono",monospace;border:1px solid var(--petrol);border-radius:4px;background:#fff;color:var(--ink)}
 #msg{color:var(--ox);min-height:24px;margin:12px 0 0}
 header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
-#tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-top:22px}
-#tiles button{height:auto;padding:10px 12px;text-align:left;background:var(--card);color:var(--ink);border-color:var(--line);font-size:13px}
-#tiles b{display:block;font:600 28px/1.1 Fraunces,Georgia,serif;color:var(--petrol)}
-#tiles .warn b{color:var(--ox)}
-#tiles button[aria-pressed=true]{border-color:var(--petrol);box-shadow:inset 0 0 0 1px var(--petrol)}
-#decide{padding-left:20px;margin:0}
-#decide li{margin:0 0 8px}
-article{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px 16px;margin:0 0 10px}
-article .mono{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 8px}
-.late{color:var(--ox);font-weight:500}
+.top{display:grid;gap:14px;margin-top:22px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px 16px}
+.panel h2{margin:0 0 8px;font-size:18px}
+.panel ol{list-style:none;margin:0;padding:0}
+.panel li{padding:8px 0;border-top:1px solid var(--line)}
+.panel li:first-child{border-top:0;padding-top:0}
+.panel li b{display:block;font-weight:600}
+#dates li{display:grid;grid-template-columns:76px 1fr;gap:10px}
+#dates .mono{color:var(--ink);padding-top:2px}
+.soon{color:var(--ox)!important;font-weight:500}
+#nav{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:var(--cream);padding:12px 0;margin-top:14px}
+#nav button{padding:6px 2px;font-size:12.5px;line-height:1.25;background:var(--card);color:var(--ink);border-color:var(--line)}
+#nav b{display:block;font:600 22px/1.1 Fraunces,Georgia,serif}
+#nav button[aria-pressed=true]{background:var(--petrol);border-color:var(--petrol);color:#fff}
+#chips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}
+#chips button{min-height:40px;padding:0 12px;font-size:13px;background:none;color:var(--petrol);border-color:var(--line)}
+#chips button[aria-pressed=true]{background:var(--petrol);border-color:var(--petrol);color:#fff}
+.col>h2{margin:20px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--petrol)}
+.col>h2 span{font:13px "IBM Plex Mono",monospace;color:var(--mute);margin-left:8px}
+article{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:13px 15px;margin:0 0 10px}
+article h3{font-size:17px}
+article p{margin:6px 0 0}
+article .mono{display:flex;flex-wrap:wrap;gap:2px 12px;margin:4px 0 0}
+.Blocked,.Stalled,.late{color:var(--ox);font-weight:500}
+.ask{border-left:3px solid var(--ox);padding-left:10px}
+.col article:last-child{margin-bottom:0}
+@media(min-width:760px){.top{grid-template-columns:1fr 1fr;align-items:start}#nav button{font-size:14px}.board{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start}}
+@media(min-width:1160px){.board.four{grid-template-columns:repeat(4,1fr)}}
 dl{margin:0}
 dt{font-size:12px;color:var(--mute);margin-top:8px}
 dd{margin:0}
@@ -65,8 +83,12 @@ a{color:var(--petrol)}
       <div><h1>Initiative tracker</h1><div class="mono" id="asof"></div></div>
       <button class="quiet" id="out">Sign out</button>
     </header>
-    <div id="tiles"></div>
-    <div id="decideBox"><h2>Decisions needed</h2><ul id="decide"></ul></div>
+    <div class="top">
+      <div class="panel"><h2>Next dates</h2><ol id="dates"></ol></div>
+      <div class="panel"><h2>Decisions needed</h2><ol id="decide"></ol></div>
+    </div>
+    <div id="nav" role="group" aria-label="Section"></div>
+    <div id="chips" role="group" aria-label="Filter projects"></div>
     <div id="list" aria-live="polite"></div>
     <p><a id="sheet" target="_blank" rel="noopener">Edit in Google Sheets</a></p>
   </section>
@@ -75,7 +97,7 @@ a{color:var(--petrol)}
 const API = "https://jcs3-dashboard.james-c-simpson-iii.workers.dev", KEY = "jcs3-dashboard";
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-let mem = "", data, filter = "All", salt;
+let mem = "", data, view = "Projects", filter = "All", salt;
 const setup = new URLSearchParams(location.hash.slice(1)).get("setup");
 const load = () => { try { return localStorage.getItem(KEY) || mem; } catch { return mem; } };
 const save = (t) => { mem = t; try { t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY); } catch {} };
@@ -104,37 +126,67 @@ function gate(message = "") {
 }
 const days = (d) => { const [y, m, n] = d.split("-").map(Number), t = new Date(); return Math.round((Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) - Date.UTC(y, m - 1, n)) / 864e5); };
 const idle = (r) => days(r.touched) >= 30;
-const tests = { All: () => true, Live: (r) => r.state === "Live", Blocked: (r) => r.state === "Blocked", Stalled: (r) => r.state === "Stalled", Idea: (r) => r.state === "Idea", "Idle 30+ days": idle, "Marked kill": (r) => r.keep === "Kill" };
+const short = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const ago = (d) => { const n = days(d); return n < 1 ? "touched today" : n === 1 ? "touched yesterday" : "touched " + n + " days ago"; };
+const tests = { All: () => true, Active: (r) => r.status === "Active", Waiting: (r) => r.status === "Waiting", Blocked: (r) => r.status === "Blocked", Stalled: (r) => r.status === "Stalled", "Idle 30+ days": idle };
+const part = (label, text) => { const d = el("dl"); d.append(el("dt", label), el("dd", text)); return d; };
+const link = (r) => { const a = el("a", r.name); a.href = r.url; a.target = "_blank"; a.rel = "noopener"; return a; };
 
+function press(box, names, on, pick) {
+  box.replaceChildren(...names.map(([name, count]) => {
+    const b = el("button");
+    if (count != null) b.append(el("b", count));
+    b.append(name);
+    b.setAttribute("aria-pressed", String(name === on));
+    b.onclick = () => { pick(name); render(); [...box.children].find((x) => x.getAttribute("aria-pressed") === "true").focus(); };
+    return b;
+  }));
+}
+function project(r) {
+  const a = el("article"), meta = el("div", null, "mono");
+  meta.append(el("span", r.status, r.status));
+  if (r.date) meta.append(el("span", short(r.date), days(r.date) >= -7 ? "soon" : ""));
+  meta.append(el("span", ago(r.touched), idle(r) ? "late" : ""));
+  a.append(el("h3", r.name), meta, el("p", r.next));
+  if (r.decision) a.append(el("p", r.decision, "ask"));
+  const d = el("details"); d.append(el("summary", "Details"));
+  if (r.date) d.append(part("Date", short(r.date) + ": " + r.dateFor));
+  if (r.waiting) d.append(part("Waiting on", r.waiting));
+  if (r.notes) d.append(part("Notes", r.notes));
+  if (d.children.length > 1) a.append(d);
+  return a;
+}
+const cards = {
+  Projects: project,
+  Areas: (r) => { const a = el("article"); a.append(el("h3", r.name), el("p", r.standard)); return a; },
+  Resources: (r) => { const a = el("article"), h = el("h3"); h.append(link(r)); a.append(h, el("p", r.about)); return a; },
+  Archive: (r) => { const a = el("article"), m = el("div", null, "mono"); m.append(el("span", r.outcome), el("span", short(r.date))); a.append(el("h3", r.name), m, el("p", r.notes)); return a; },
+};
 function render() {
+  const sets = { Projects: data.projects || [], Areas: data.areas || [], Resources: data.resources || [], Archive: data.archive || [] };
+  const order = [...new Set(sets.Areas.map((r) => r.area))];
   $("gate").hidden = true; $("app").hidden = false;
   $("asof").textContent = "Copied from the sheet " + data.synced;
   $("sheet").href = data.sheet;
-  $("tiles").replaceChildren(...Object.entries(tests).map(([name, test]) => {
-    const b = el("button", null, /Idle|kill|Blocked/.test(name) ? "warn" : "");
-    b.append(el("b", data.rows.filter(test).length), name);
-    b.setAttribute("aria-pressed", String(name === filter));
-    b.onclick = () => { filter = name; render(); [...$("tiles").children].find((x) => x.getAttribute("aria-pressed") === "true").focus(); };
-    return b;
+  const next = sets.Projects.filter((r) => r.date && days(r.date) <= 0).sort((a, b) => a.date < b.date ? -1 : 1).slice(0, 7);
+  $("dates").replaceChildren(...next.map((r) => {
+    const li = el("li"), t = el("div"); t.append(el("b", r.name), el("span", r.dateFor));
+    li.append(el("span", short(r.date), "mono" + (days(r.date) >= -7 ? " soon" : "")), t); return li;
   }));
-  $("decideBox").hidden = filter !== "All" || !data.decisions.length;
-  $("decide").replaceChildren(...data.decisions.map((d) => el("li", d)));
-  const rows = data.rows.filter(tests[filter]), out = [];
-  for (const domain of new Set(rows.map((r) => r.domain))) {
-    out.push(el("h2", domain));
-    for (const r of rows.filter((x) => x.domain === domain)) {
-      const a = el("article"), meta = el("div", null, "mono"), n = days(r.touched), dl = el("dl");
-      meta.append(el("span", "#" + r.id), el("span", r.state), el("span", n < 1 ? "touched today" : n === 1 ? "touched yesterday" : "touched " + n + " days ago", idle(r) ? "late" : ""));
-      if (r.keep === "Kill") meta.append(el("span", "Kill", "late"));
-      dl.append(el("dt", "Next action"), el("dd", r.next));
-      if (r.blocker) dl.append(el("dt", "Blocker"), el("dd", r.blocker));
-      a.append(el("h3", r.name), meta, dl);
-      if (r.notes) { const d = el("details"); d.append(el("summary", "Notes"), el("div", r.notes)); a.append(d); }
-      out.push(a);
-    }
+  $("decide").replaceChildren(...sets.Projects.filter((r) => r.decision).map((r) => { const li = el("li"); li.append(el("b", r.name), el("span", r.decision)); return li; }));
+  press($("nav"), Object.entries(sets).map(([k, v]) => [k, k === "Areas" ? order.length : v.length]), view, (v) => { view = v; });
+  $("chips").hidden = view !== "Projects";
+  press($("chips"), Object.keys(tests).map((k) => [k + " " + sets.Projects.filter(tests[k]).length]), filter + " " + sets.Projects.filter(tests[filter]).length, (v) => { filter = v.replace(/ \d+$/, ""); });
+  const rows = sets[view].filter(view === "Projects" ? tests[filter] : () => true), board = el("div", null, "board four");
+  for (const area of order) {
+    const mine = rows.filter((r) => r.area === area);
+    if (!mine.length) continue;
+    if (view === "Projects") mine.sort((a, b) => (a.date || "9") < (b.date || "9") ? -1 : 1);
+    const c = el("section", null, "col"), h = el("h2", area);
+    h.append(el("span", mine.length)); c.append(h, ...mine.map(cards[view])); board.append(c);
   }
-  if (!out.length) out.push(el("p", "Nothing here."));
-  $("list").replaceChildren(...out);
+  if (!board.children.length) board.append(el("p", "Nothing here."));
+  $("list").replaceChildren(board);
 }
 async function open() {
   const r = await api("/data");

@@ -348,7 +348,7 @@ function showLive() {
 async function pull() {
   warn(); cal = null; mail = {}; showLive(); showGoogle();
   const list = accounts(); if (!list.length) return;
-  const run = ++pending, get = async (path, ok, bad) => {
+  pulled = Date.now(); const run = ++pending, get = async (path, ok, bad) => {
     let r; try { r = await api(path); } catch { r = { status: 0, body: {} }; }
     if (run !== pending || !data) return;
     if (r.status === 401) { save(""); return gate("Sign in again."); }
@@ -384,6 +384,10 @@ const gopen = (on) => { $("google").hidden = !on; $("gear").setAttribute("aria-e
 $("gear").onclick = () => { gsay(""); keys = false; showGoogle(); gopen($("google").hidden); };
 $("gkeys").onclick = () => { keys = true; showGoogle(); };
 $("refresh").onclick = () => pull();
+let pulled = 0;
+const again = () => { if (document.visibilityState === "visible" && data && editing == null && accounts().length && Date.now() - pulled > 60000) pull(); };
+document.addEventListener("visibilitychange", again);
+addEventListener("pageshow", (e) => { if (e.persisted) again(); });
 $("gform").onsubmit = async (e) => {
   e.preventDefault(); $("gsave").disabled = true;
   try {

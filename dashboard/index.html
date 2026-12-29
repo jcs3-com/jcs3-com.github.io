@@ -29,7 +29,28 @@ button:disabled{opacity:.6;cursor:default}
 label{display:block;font-size:14px;margin:0 0 14px}
 input{display:block;width:100%;margin-top:6px;height:46px;padding:0 12px;font:16px "IBM Plex Mono",monospace;border:1px solid var(--petrol);border-radius:4px;background:#fff;color:var(--ink)}
 #msg{color:var(--ox);min-height:24px;margin:12px 0 0}
-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:14px 16px}
+header>div:first-child{flex:1 1 260px;min-width:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px}
+header p{margin:4px 0 0}
+#warn{color:var(--ox);margin:14px 0 0}
+.line{display:flex;gap:10px;align-items:baseline;padding:8px 0}
+.line>.mono{flex:0 0 72px}
+.line>div{flex:1;min-width:0}
+.line .done{flex:none;min-height:44px;padding:0 4px;border:0;background:none;color:var(--petrol);font-size:13px}
+.panel li.mono{padding:8px 0}
+article .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button.kill{background:none;color:var(--ox);border-color:var(--ox)}
+form.ed{display:grid;gap:12px;margin-top:10px}
+form.ed label{margin:0}
+select{display:block;width:100%;margin-top:6px;height:46px;padding:0 10px;font:16px Lora,Georgia,serif;border:1px solid var(--petrol);border-radius:4px;background:#fff;color:var(--ink)}
+#google{margin-top:14px}
+#google h2{margin-bottom:6px}
+#google p{margin:6px 0}
+#google ol.steps{list-style:decimal;margin:8px 0 14px;padding-left:22px}
+#google ol.steps li{border:0;padding:3px 0}
+#google code{font:13px "IBM Plex Mono",monospace;background:#fff;border:1px solid var(--line);padding:1px 4px}
+#accounts{list-style:none;margin:0 0 10px;padding:0}
 .top{display:grid;gap:14px;margin-top:22px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px 16px}
 .panel h2{margin:0 0 8px;font-size:18px}
@@ -106,10 +127,38 @@ a{color:var(--petrol)}
   </section>
   <section id="app" hidden>
     <header>
-      <div><h1>Initiative tracker</h1><div class="mono" id="asof"></div></div>
-      <button class="quiet" id="out">Sign out</button>
+      <div><h1 id="day">Dashboard</h1><p id="sum"></p><div class="mono" id="asof"></div></div>
+      <div class="bar"><button id="refresh">Refresh</button><button class="quiet" id="gear" aria-expanded="false" aria-controls="google">Google</button><button class="quiet" id="out">Sign out</button></div>
     </header>
+    <p id="warn" role="alert" hidden></p>
+    <section class="panel" id="google" hidden>
+      <h2>Google accounts</h2>
+      <p id="gmsg" role="status" hidden></p>
+      <div id="gsetup">
+        <p>One-time setup, on a computer. Use a new Google Cloud project, separate from Navigator.</p>
+        <ol class="steps">
+          <li>Signed in as your main Gmail, <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">create a project</a> called jcs3 dashboard. If it asks for an organization, choose none.</li>
+          <li>With that project selected, <a href="https://console.cloud.google.com/flows/enableapi?apiid=gmail.googleapis.com,calendar-json.googleapis.com,sheets.googleapis.com" target="_blank" rel="noopener">turn on Gmail, Calendar and Sheets</a>.</li>
+          <li>Open <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> and press Get started. Name it jcs3 dashboard, use your own email, and pick External. Don't pick Personal: it allows only one account and can't be changed.</li>
+          <li>Under <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a>, press Publish app. If you skip this, sign-ins expire after 7 days.</li>
+          <li>Under <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>, create a client of type Web application. Add this authorized redirect URI:<br><code>https://jcs3-dashboard.james-c-simpson-iii.workers.dev/google/callback</code></li>
+          <li>Copy the client ID and secret into the boxes below. Google shows the secret only once.</li>
+        </ol>
+        <form id="gform">
+          <label>Client ID<input id="gid" required autocomplete="off" spellcheck="false" placeholder="ends in .apps.googleusercontent.com"></label>
+          <label>Client secret<input id="gsecret" type="password" required autocomplete="off"></label>
+          <button id="gsave">Save</button>
+        </form>
+      </div>
+      <div id="gready" hidden>
+        <ul id="accounts"></ul>
+        <div class="bar"><button id="gmain">Connect main Gmail</button><button id="gadd" class="quiet">Add another Gmail</button><button id="gkeys" class="quiet">Change keys</button></div>
+        <p class="mono">Google will say it hasn't verified this app. It's yours: press Advanced, then continue, and tick every box.</p>
+      </div>
+    </section>
     <div class="top">
+      <div class="panel"><h2><button class="fold" id="calFold" aria-controls="cal">Calendar<span></span></button></h2><ol id="cal"></ol></div>
+      <div class="panel"><h2><button class="fold" id="mailFold" aria-controls="mail">Needs a reply<span></span></button></h2><ol id="mail"></ol></div>
       <div class="panel"><h2><button class="fold" id="datesFold" aria-controls="dates">Next dates<span></span></button></h2><ol id="dates"></ol></div>
       <div class="panel"><h2><button class="fold" id="decideFold" aria-controls="decide">Decisions needed<span></span></button></h2><ol id="decide"></ol></div>
     </div>
@@ -160,7 +209,7 @@ const days = (d) => { const [y, m, n] = d.split("-").map(Number), t = new Date()
 const idle = (r) => days(r.touched) >= 30;
 const short = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const ago = (d) => { const n = days(d); return n < 1 ? "touched today" : n === 1 ? "touched yesterday" : "touched " + n + " days ago"; };
-const tests = { All: () => true, Active: (r) => r.status === "Active", Waiting: (r) => r.status === "Waiting", Blocked: (r) => r.status === "Blocked", Stalled: (r) => r.status === "Stalled", "Idle 30+ days": idle };
+const tests = { All: () => true, Active: (r) => r.status === "Active", Waiting: (r) => r.status === "Waiting", Blocked: (r) => r.status === "Blocked", Stalled: (r) => r.status === "Stalled", "Idle 30+ days": idle, Killed: () => true };
 const part = (label, text) => { const d = el("dl"); d.append(el("dt", label), el("dd", text)); return d; };
 const link = (r) => { const a = el("a", r.name); a.href = r.url; a.target = "_blank"; a.rel = "noopener"; return a; };
 
@@ -175,7 +224,7 @@ function press(box, names, on, pick) {
   }));
 }
 function project(r) {
-  const a = el("article"), meta = el("div", null, "mono");
+  const a = el("article"), meta = el("div", null, "mono"); a.id = "p" + r.id; a.tabIndex = -1;
   meta.append(el("span", r.status, r.status));
   if (r.date) meta.append(el("span", short(r.date), days(r.date) >= -7 ? "soon" : ""));
   meta.append(el("span", ago(r.touched), idle(r) ? "late" : ""));
@@ -185,8 +234,50 @@ function project(r) {
   if (r.date) d.append(part("Date", short(r.date) + ": " + r.dateFor));
   if (r.waiting) d.append(part("Waiting on", r.waiting));
   if (r.notes) d.append(part("Notes", r.notes));
+  if (editing === r.id) { a.append(editor(r)); return a; }
   if (d.children.length > 1) a.append(d);
+  if (!data.live) return a;
+  const acts = el("div", null, "acts"), act = (text, cls, f) => { const b = el("button", text, cls); b.type = "button"; b.onclick = () => f(b); acts.append(b); };
+  if (r.call === "Kill") act("Bring back", "quiet", (b) => change(r, { call: "Decide" }, b));
+  else {
+    act("Update", "quiet", () => { editing = r.id; render(); $("p" + r.id)?.focus({ preventScroll: true }); });
+    act("Kill", "kill", (b) => {
+      if (b.dataset.sure) return change(r, { call: "Kill" }, b);
+      b.dataset.sure = 1; b.textContent = "Tap again to kill";
+      setTimeout(() => { if (!b.disabled) { delete b.dataset.sure; b.textContent = "Kill"; } }, 4000);
+    });
+  }
+  a.append(acts);
   return a;
+}
+function editor(r) {
+  const f = el("form", null, "ed"), field = (name, node, v) => { const l = el("label", name); node.value = v; l.append(node); f.append(l); return node; };
+  const s = el("select"); s.append(...["Active", "Waiting", "Blocked", "Stalled"].map((x) => el("option", x))); field("Status", s, r.status);
+  const n = el("textarea"); n.rows = 3; field("Next action", n, r.next);
+  const d = el("input"); d.type = "date"; field("Key date", d, r.date);
+  const q = el("textarea"); q.rows = 2; field("Open decision (clear it once decided)", q, r.decision);
+  const go = el("button", "Save"), no = el("button", "Cancel", "quiet"), acts = el("div", null, "acts");
+  no.type = "button"; no.onclick = () => { editing = null; render(); }; acts.append(go, no); f.append(acts);
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const now = { status: s.value, next: n.value.trim(), date: d.value, decision: q.value.trim() }, ch = {};
+    for (const k in now) if (now[k] !== r[k]) ch[k] = now[k];
+    if (!Object.keys(ch).length) { editing = null; return render(); }
+    change(r, ch, go);
+  };
+  return f;
+}
+const WHY = { reconnect: "Google access has ended. Reconnect the account.", bad_key: "Google didn't accept the client ID or secret. Check them under Google.", api_off: "Gmail, Calendar or Sheets isn't turned on in your Google Cloud project.", no_permission: "That Google account doesn't have permission for this.", busy: "Google is busy. Try again in a minute.", moved: "That project has moved or been renamed in the sheet. Refresh and try again." };
+const why = (r) => WHY[r.body.error] || "Google didn't answer. Try Refresh.";
+const warn = (t) => { $("warn").textContent = t || ""; $("warn").hidden = !t; };
+async function change(r, changes, b) {
+  const was = b.textContent; b.disabled = true; b.textContent = "Saving"; warn();
+  try {
+    const res = await api("/project", { id: r.id, name: r.name, changes });
+    if (res.status === 401) { save(""); return gate("Sign in again."); }
+    if (res.status !== 200) throw Error(why(res));
+    editing = null; Object.assign(data, res.body); render();
+  } catch (e) { warn("Check this one, it may not have saved. " + (e.message in WHY || /\.$/.test(e.message) ? e.message : "Check your connection.")); b.disabled = false; b.textContent = was; }
 }
 const cards = {
   Projects: project,
@@ -195,7 +286,7 @@ const cards = {
   Archive: (r) => { const a = el("article"), m = el("div", null, "mono"); m.append(el("span", r.outcome), el("span", short(r.date))); a.append(el("h3", r.name), m, el("p", r.notes)); return a; },
 };
 const closed = () => (data.state && data.state.closed) || [];
-let allDates = false, saving = Promise.resolve();
+let editing = null, allDates = false, saving = Promise.resolve();
 function toggle(key) {
   const on = closed();
   data.state = { closed: on.includes(key) ? on.filter((k) => k !== key) : [...on, key] };
@@ -215,6 +306,103 @@ function row(key, r, date, text) {
   b.onclick = () => { toggle(key); document.querySelector('[data-key="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true }); };
   li.append(b); return li;
 }
+let cal = null, mail = {}, pending = 0;
+const accounts = () => (data.google && data.google.accounts) || [];
+const main = () => accounts().find((a) => a.role === "main");
+function showLive() {
+  const has = main(), iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"), t = new Date(), tdy = iso(t);
+  const plain = (text) => el("li", text, "mono"), time = (s) => new Date(s).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const parts = [], rows = []; let last = "";
+  if (cal && cal.events) {
+    const list = cal.events.map((e) => { const day = e.all ? e.start : iso(new Date(e.start)); return { ...e, day: day < tdy ? tdy : day }; }).sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : b.all - a.all || (a.start < b.start ? -1 : 1));
+    for (const e of list) {
+      const n = -days(e.day), label = n === 0 ? "Today" : n === 1 ? "Tomorrow" : new Date(e.day + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", day: "numeric" });
+      const li = el("li"), l = el("div", null, "line"), d = el("div");
+      d.append(el("b", e.name), [e.all ? "All day" : time(e.start) + " to " + time(e.end), e.cal].filter(Boolean).join(", "));
+      l.append(el("span", label === last ? "" : label, "mono" + (n === 0 ? " soon" : "")), d); last = label; li.append(l); rows.push(li);
+    }
+    const n = list.filter((e) => e.day === tdy && !e.all).length;
+    parts.push(n + (n === 1 ? " event" : " events") + " today");
+    if (cal.missing.length) rows.push(plain("Didn't load: " + cal.missing.join(", ") + "."));
+  }
+  if (!rows.length) rows.push(plain(!has ? "Connect your main Gmail under Google." : cal ? cal.error || "Nothing in the next 7 days." : "Loading"));
+  $("cal").replaceChildren(...rows); fold("cal", cal && cal.events ? cal.events.length : "");
+  const all = Object.values(mail).flatMap((m) => (m.mail || []).map((x) => ({ ...x, email: m.email }))).sort((a, b) => b.at - a.at), many = accounts().length > 1;
+  const items = all.map((m) => {
+    const n = days(iso(new Date(m.at))), li = el("li"), l = el("div", null, "line"), d = el("div"), b = el("b"), a = el("a", m.from), x = el("button", "Done", "done");
+    a.href = m.url; a.target = "_blank"; a.rel = "noopener"; b.append(a); d.append(b, m.subject); if (many) d.append(el("div", m.email, "mono"));
+    x.type = "button"; x.setAttribute("aria-label", "Mark mail from " + m.from + " done");
+    x.onclick = async () => { x.disabled = true; try { const r = await api("/handled", { id: m.id }); if (r.status !== 200) throw 0; for (const k in mail) if (mail[k].mail) mail[k].mail = mail[k].mail.filter((y) => y.id !== m.id); showLive(); } catch { x.disabled = false; warn("That mail wasn't marked done. Try again."); } };
+    l.append(el("span", n < 1 ? "Today" : n === 1 ? "1 day" : n + " days", "mono" + (n >= 3 ? " soon" : "")), d, x); li.append(l); return li;
+  });
+  for (const m of Object.values(mail)) if (m.error) items.push(plain(m.email + ": " + m.error)); else if (m.partial) items.push(plain(m.email + ": some mail didn't load."));
+  const loaded = accounts().length && accounts().every((a) => mail[a.id]);
+  if (!items.length) items.push(plain(!accounts().length ? "Connect a Gmail under Google." : loaded ? "Nothing waiting on you." : "Loading"));
+  $("mail").replaceChildren(...items); fold("mail", loaded ? all.length : "");
+  if (loaded) parts.push(all.length + " to answer");
+  const late = (data.projects || []).filter((r) => r.call !== "Kill" && r.date && days(r.date) >= 0).length;
+  parts.push(late + " due or overdue");
+  $("day").textContent = t.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  $("sum").textContent = parts.join(", ");
+}
+async function pull() {
+  warn(); cal = null; mail = {}; showLive(); showGoogle();
+  const list = accounts(); if (!list.length) return;
+  const run = ++pending, get = async (path, ok, bad) => {
+    let r; try { r = await api(path); } catch { r = { status: 0, body: {} }; }
+    if (run !== pending || !data) return;
+    if (r.status === 401) { save(""); return gate("Sign in again."); }
+    r.status === 200 ? ok(r.body) : bad(why(r));
+  };
+  $("refresh").disabled = true;
+  await Promise.all([
+    ...(main() ? [
+      get("/tracker", (b) => { Object.assign(data, b); if (editing == null) render(); }, (e) => warn("This is a saved copy of the tracker. " + e)),
+      get("/calendar", (b) => { cal = b; showLive(); }, (e) => { cal = { error: e }; showLive(); }),
+    ] : []),
+    ...list.map((a) => get("/mail?account=" + a.id, (b) => { mail[a.id] = b; showLive(); }, (e) => { mail[a.id] = { email: a.email, error: e }; showLive(); })),
+  ]);
+  $("refresh").disabled = false;
+}
+let keys = false;
+function showGoogle() {
+  const g = data.google || {}; $("gsetup").hidden = !!g.ready && !keys; $("gready").hidden = !g.ready || keys;
+  $("gmain").textContent = main() ? "Reconnect main Gmail" : "Connect main Gmail"; $("gmain").className = main() ? "quiet" : ""; $("gadd").hidden = !main();
+  $("accounts").replaceChildren(...accounts().map((a) => {
+    const li = el("li"), l = el("div", null, "line"), d = el("div", a.email), b = el("button", "Remove", "done"); d.append(el("div", a.role === "main" ? "Mail, calendar and tracker" : "Mail only", "mono"));
+    b.type = "button"; b.onclick = async () => {
+      if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Tap again"; setTimeout(() => { if (!b.disabled) { delete b.dataset.sure; b.textContent = "Remove"; } }, 4000); return; }
+      b.disabled = true;
+      try { const r = await api("/google/remove", { id: a.id }); if (r.status !== 200) throw 0; data.google = r.body; gsay(r.body.revoked ? a.email + " is removed." : a.email + " is removed here. Google didn't confirm, so also remove it at myaccount.google.com/permissions."); if (a.role === "main") data.live = false; render(); pull(); }
+      catch { b.disabled = false; gsay("That account wasn't removed. Try again."); }
+    };
+    l.append(d, b); li.append(l); return li;
+  }));
+}
+const gsay = (t) => { $("gmsg").textContent = t; $("gmsg").hidden = !t; };
+const gopen = (on) => { $("google").hidden = !on; $("gear").setAttribute("aria-expanded", String(on)); };
+$("gear").onclick = () => { gsay(""); keys = false; showGoogle(); gopen($("google").hidden); };
+$("gkeys").onclick = () => { keys = true; showGoogle(); };
+$("refresh").onclick = () => pull();
+$("gform").onsubmit = async (e) => {
+  e.preventDefault(); $("gsave").disabled = true;
+  try {
+    const r = await api("/google/config", { id: $("gid").value, secret: $("gsecret").value });
+    if (r.status !== 200) gsay(r.status === 400 ? "That doesn't look like a client ID and secret. Check both boxes." : "Not saved. Try again.");
+    else { $("gform").reset(); keys = false; data.google = r.body; gsay("Saved. Now connect your main Gmail."); showGoogle(); }
+  } catch { gsay("Not saved. Check your connection."); }
+  $("gsave").disabled = false;
+};
+const connect = (role) => async (e) => {
+  e.target.disabled = true;
+  try { const r = await api("/google/start", { role }); if (r.status !== 200 || !r.body.url.startsWith("https://accounts.google.com/")) throw 0; location.assign(r.body.url); }
+  catch { gsay("Couldn't start the Google sign-in. Try again."); }
+  e.target.disabled = false;
+};
+$("gmain").onclick = connect("main"); $("gadd").onclick = connect("mail");
+const RESULT = { connected: "Connected.", cancelled: "You cancelled the Google sign-in.", expired: "That sign-in took too long. Try again.", boxes: "Google left something unticked. Connect again and tick every box.", already: "That's already your main account. Pick a different one.", badkey: "Google didn't accept the client secret. Press Change keys and paste it again.", failed: "Google sign-in didn't finish. Try again." };
+let came = new URLSearchParams(location.hash.slice(1)).get("google");
+if (came) history.replaceState(null, "", location.pathname);
 function showNotes() {
   $("notes").replaceChildren(...(data.notes || []).map((n) => {
     const li = el("li"), m = el("div", null, "mono"), b = el("button", "Delete");
@@ -234,9 +422,11 @@ function render() {
   const sets = { Projects: data.projects || [], Areas: data.areas || [], Resources: data.resources || [], Archive: data.archive || [] };
   const order = [...new Set(sets.Areas.map((r) => r.area))];
   $("gate").hidden = true; $("app").hidden = false;
-  $("asof").textContent = "Copied from the sheet " + data.synced;
+  $("asof").textContent = (data.live ? "Live from the sheet, " : "Saved copy from ") + data.synced;
   $("sheet").href = data.sheet;
-  const dated = sets.Projects.filter((r) => r.date && days(r.date) <= 0).sort((a, b) => a.date < b.date ? -1 : 1);
+  const kept = sets.Projects.filter((r) => r.call !== "Kill"), killed = sets.Projects.filter((r) => r.call === "Kill");
+  const pick = (k) => k === "Killed" ? killed : kept.filter(tests[k]);
+  const dated = kept.filter((r) => r.date && days(r.date) <= 0).sort((a, b) => a.date < b.date ? -1 : 1);
   const dateKey = (r) => "date:" + r.id + ":" + r.date, askKey = (r) => "ask:" + r.id + ":" + r.decision.slice(0, 40);
   const next = allDates ? dated : dated.slice(0, 7);
   $("dates").replaceChildren(...next.map((r) => row(dateKey(r), r, r.date, r.dateFor)));
@@ -246,13 +436,14 @@ function render() {
     li.append(b); $("dates").append(li);
   }
   const left = (rows, key) => rows.filter((r) => !closed().includes(key(r))).length;
-  const asks = sets.Projects.filter((r) => r.decision);
+  const asks = kept.filter((r) => r.decision);
   $("decide").replaceChildren(...asks.map((r) => row(askKey(r), r, "", r.decision)));
-  fold("dates", left(dated, dateKey)); fold("decide", left(asks, askKey)); showNotes();
-  press($("nav"), Object.entries(sets).map(([k, v]) => [k, k === "Areas" ? order.length : v.length]), view, (v) => { view = v; });
+  fold("dates", left(dated, dateKey)); fold("decide", left(asks, askKey)); showNotes(); showLive();
+  press($("nav"), Object.entries(sets).map(([k, v]) => [k, k === "Areas" ? order.length : k === "Projects" ? kept.length : v.length]), view, (v) => { view = v; });
   $("chips").hidden = view !== "Projects";
-  press($("chips"), Object.keys(tests).map((k) => [k + " " + sets.Projects.filter(tests[k]).length]), filter + " " + sets.Projects.filter(tests[filter]).length, (v) => { filter = v.replace(/ \d+$/, ""); });
-  const rows = sets[view].filter(view === "Projects" ? tests[filter] : () => true), board = el("div", null, "board four");
+  if (filter === "Killed" && !killed.length) filter = "All";
+  press($("chips"), Object.keys(tests).filter((k) => k !== "Killed" || killed.length).map((k) => [k + " " + pick(k).length]), filter + " " + pick(filter).length, (v) => { filter = v.replace(/ \d+$/, ""); });
+  const rows = view === "Projects" ? pick(filter) : sets[view], board = el("div", null, "board four");
   for (const area of order) {
     const mine = rows.filter((r) => r.area === area);
     if (!mine.length) continue;
@@ -267,6 +458,9 @@ async function open() {
   const r = await api("/data");
   if (r.status !== 200) { save(""); return gate(r.status === 401 ? "" : "The dashboard didn't load. Try again in a minute."); }
   data = r.body; render();
+  if (came) { gsay(RESULT[came] || RESULT.failed); gopen(true); came = null; }
+  else if (!data.google?.accounts.length) gopen(true);
+  pull();
 }
 $("form").onsubmit = async (e) => {
   e.preventDefault();
@@ -304,7 +498,7 @@ $("noteForm").onsubmit = async (e) => {
   } catch { $("noteMsg").textContent = "Not saved. Check your connection and try again."; }
   finally { $("noteSend").disabled = false; }
 };
-$("out").onclick = async () => { try { await api("/logout", {}); } catch {} save(""); draft(""); $("note").value = ""; data = null; for (const id of ["list", "dates", "decide", "notes"]) $(id).replaceChildren(); gate(); };
+$("out").onclick = async () => { try { await api("/logout", {}); } catch {} save(""); draft(""); $("note").value = ""; pending++; data = null; editing = null; cal = null; mail = {}; gopen(false); for (const id of ["list", "dates", "decide", "notes", "cal", "mail", "accounts", "sum"]) $(id).replaceChildren(); gate(); };
 if (setup || !load()) gate(); else open().catch(() => gate("Can't reach the server. Check your connection."));
 </script>
 </body>
